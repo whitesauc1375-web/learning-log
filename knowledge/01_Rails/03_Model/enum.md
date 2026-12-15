@@ -11,347 +11,206 @@ tags:
 
 ## 📌 一言でいうと
 
-データベースに保存する数値などに、わかりやすい名前を付けて管理できるRailsの機能。
+数字で保存している値に、意味のある名前を付けて扱えるようにするメソッド
 
-例えば、掲示板の公開状態を次のように管理できる。
+DBには `0` `1` と保存しつつ、Railsの中では `draft` `published` のような名前で読み書きできる
 
-- `0` → 下書き（draft）
-- `1` → 公開（published）
-- `2` → 非公開（archived）
+**分類: Model(クラスの中に書く宣言)**
 
-本来は数値で管理するデータを、`draft` や `published` といった名前で扱えるようになる。
+Modelクラスの直下に書いて、その列(カラム)の取りうる値を決める
 
+View・Controllerではなく、データのルールを決めるModelの役割
+
+enumは「列挙型(れっきょがた)」の略で、あらかじめ決めた選択肢の中から1つだけ選ぶ値のこと
 
 ## 📖 仕組み・役割
 
-### ① enumの基本的な仕組み
+記事の公開状態を、`0` `1` `2` のような数字だけで管理すると、何の数字か分かりにくい
 
-例えば、掲示板（Board）に「公開状態」を管理する `status` というカラムがあるとする。
+ruby
 
 ```ruby
-class Board < ApplicationRecord
-  enum :status, {
-    draft: 0,
-    published: 1,
-    archived: 2
-  }
-end
+article.status == 1 # 1 って何？
 ```
 
-|コード|意味|
+`enum` を使うと、数字に名前を対応させられる
+
+ruby
+
+```ruby
+article.published? # 名前で書ける
+```
+
+DBの列には数字(`integer`)が保存されていて、Railsが「数字 ⇔ 名前」の変換をしてくれる
+
+`enum :status, { draft: 0, published: 1, archived: 2 }` と書くと、次のものが自動で使えるようになる
+
+|作られるもの|例|内容|
+|---|---|---|
+|判定メソッド|`article.draft?`|その値かどうかを `true` / `false` で返す|
+|変更メソッド|`article.published!`|その値に変えて、すぐ保存する|
+|スコープ|`Article.published`|その値のレコードだけを取得する|
+|否定のスコープ|`Article.not_published`|その値以外のレコードを取得する|
+|一覧|`Article.statuses`|名前と数字の対応表(ハッシュ)を返す|
+
+書き方は、値の渡し方で2種類ある
+
+|書き方|例|特徴|
+|---|---|---|
+|ハッシュ|`{ draft: 0, published: 1 }`|数字を自分で決める(こちらが安全)|
+|配列|`[:draft, :published]`|並び順に `0` `1` ... が自動で付く|
+
+`enum` の書き方はRailsのバージョンで変わっている
+
+|書き方|状況|
 |---|---|
-|`enum`|複数の決められた状態を定義する|
-|`:status`|状態を管理するカラム名|
-|`draft: 0`|下書きを0で管理|
-|`published: 1`|公開を1で管理|
-|`archived: 2`|非公開を2で管理|
-
-データベースには数値が保存されるが、Railsでは名前を使って操作できる。
-
-### ② enumを設定すると便利なメソッドが自動生成される
-
-例えば、以下のようなメソッドが使えるようになる。
-
-```ruby
-board = Board.new(status: :draft)
-
-board.draft?
-# => true
-
-board.published?
-# => false
-```
-
-さらに、状態を変更するメソッドも使える。
-
-```ruby
-board.published!
-```
-
-`published!` を実行すると、`status` が `published` に変更され、データベースにも保存される。
-
-
-### ③ enumで自動生成される主なメソッド
-
-|メソッド|役割|
-|---|---|
-|`board.draft?`|下書き状態か確認|
-|`board.published?`|公開状態か確認|
-|`board.published!`|公開状態に変更して保存|
-|`Board.draft`|下書きの掲示板を検索|
-|`Board.published`|公開中の掲示板を検索|
-|`board.status`|現在の状態名を文字列で取得|
-
-つまり、状態の確認・変更・検索が簡単になる。
-
+|`enum :status, { draft: 0, published: 1 }`|Rails 7.0から使える新しい書き方|
+|`enum status: { draft: 0, published: 1 }`|古い書き方(7.2で非推奨、8.0で削除)|
 
 ## 💻 コード例
 
-### ① データベースにstatusカラムを追加
+マイグレーション(DBの列を作る)
 
-マイグレーションファイル：
+ruby
 
 ```ruby
-class AddStatusToBoards < ActiveRecord::Migration[8.0]
+class AddStatusToArticles < ActiveRecord::Migration[7.1]
   def change
-    add_column :boards, :status, :integer,
-               default: 0, null: false
+    # 数字で保存するので integer にする
+    add_column :articles, :status, :integer, default: 0, null: false
   end
 end
 ```
 
-`status` という整数型カラムを追加する。
-`default: 0` は初期値を下書きにするための設定。
+Model(`enum` を宣言する)
 
-
-### ② Modelにenumを定義
-
-ファイル：`app/models/board.rb`
+ruby
 
 ```ruby
-class Board < ApplicationRecord
-  enum :status, {
-    draft: 0,
-    published: 1,
-    archived: 2
-  }
+class Article < ApplicationRecord
+  enum :status, { draft: 0, published: 1, archived: 2 }
 end
 ```
 
-### ③ 掲示板を作成する
+使い方
+
+ruby
 
 ```ruby
-board = Board.create!(
-  title: "Railsの勉強",
-  body: "今日はenumを勉強しました",
-  status: :draft
-)
+article = Article.new
+article.status      # => "draft"（初期値の 0 が名前で返る）
+article.draft?      # => true
+article.published!  # statusを published に変えて、すぐ保存する
+
+Article.published       # 公開中の記事だけを取得する
+Article.not_draft       # 下書き以外を取得する
+Article.statuses        # => {"draft"=>0, "published"=>1, "archived"=>2}
 ```
 
-この場合、データベースの `status` カラムには `0` が保存される。
+フォームで選択肢にする(View)
 
+erb
 
-### ④ 状態を確認する
-
-```ruby
-board.draft?
-# => true
-
-board.published?
-# => false
-```
-
-### ⑤ 公開状態に変更する
-
-```ruby
-board.published!
-```
-
-これで `status` が `1` に変更され、保存される。
-
-
-### ⑥ 公開中の掲示板だけ取得する
-
-```ruby
-@boards = Board.published
-```
-
-コントローラーでこのように書けば、公開状態の掲示板だけを取得できる。
-
-
-### ⑦ Viewで状態によって表示を変える
-
-```ruby
-<% if board.published? %>
-  <p>公開中</p>
-<% else %>
-  <p>公開されていません</p>
+```erb
+<%= form_with model: @article do |f| %>
+  <%= f.select :status, Article.statuses.keys %>
 <% end %>
 ```
 
-`enum` 自体はModelに定義するが、自動生成されたメソッドはControllerやViewでも使える。
+Controllerでは、`status` を `permit` に入れて受け取る
 
+ruby
+
+```ruby
+def article_params
+  params.require(:article).permit(:title, :body, :status)
+end
+```
 
 ## 🎯 使用場面
 
-① 掲示板や記事の公開状態
-
-- 下書き（draft）
-- 公開（published）
-- 非公開（archived）
-
-
-② 注文の進行状況
-
-- 注文受付（pending）
-- 発送済み（shipped）
-- 配達完了（delivered）
-
-
-③ ユーザーの権限管理
-
-- 一般ユーザー（general）
-- 管理者（admin）
-
-
-④ タスクの進捗状況
-
-- 未着手（todo）
-- 進行中（in_progress）
-- 完了（completed）
-
-
-このように、あらかじめ決まった複数の状態から1つを選んで管理したい場合に使う。
-
+- 記事の公開状態(下書き・公開・非公開)を管理するとき
+- 注文の状況(受付・発送済み・完了)を管理するとき
+- ユーザーの種類(一般・管理者)を分けたいとき
+- 「決まった選択肢の中から1つ」という値を、読みやすいコードで扱いたいとき
 
 ## ⚠️ 注意点・よくある間違い
 
-### ① enumを定義するだけではカラムは作成されない
-
-```ruby
-enum :status, {
-  draft: 0,
-  published: 1
-}
-```
-
-これはModelで状態の対応関係を定義しているだけ。
-データベース側には、別途 `status` カラムが必要。
-
-
-### ② `status` の値が文字列で返ることに注意
-
-```ruby
-board = Board.new(status: :draft)
-
-board.status
-# => "draft"
-```
-
-整数型のカラムを使っていても、Railsで取得する状態名は文字列になる。
-
-
-### ③ `published!` と `published?` は違う
-
-```ruby
-board.published?
-```
-
-公開状態かどうかを確認する。
-
-```ruby
-board.published!
-```
-
-公開状態に変更し、データベースへ保存する。
-`?` は確認、`!` は状態変更と覚える。
-ただし、Ruby全般で `!` が必ず保存を意味するわけではない。
-
-
-### ④ enumの数値を安易に変更しない
-
-```ruby
-enum :status, {
-  draft: 0,
-  published: 1
-}
-```
-
-運用途中で以下のように変更すると危険。
-
-```ruby
-enum :status, {
-  draft: 1,
-  published: 0
-}
-```
-
-既存データの意味が逆転してしまう。
-整数型enumでは、一度設定した数値の対応関係を維持することが重要。
-
-
-### ⑤ enumとvalidationは役割が違う
-
-- `enum`：データが取り得る状態を定義する
-- `validates`：保存時などにデータのルールを検証する
-
-
-Rails 8系では、定義されていないenum値を代入すると、標準では `ArgumentError` が発生する。
-
-```ruby
-board.status = :unknown
-# => ArgumentError
-```
-
-`validate: true` を指定すると、不正な値を代入時に例外にせず、バリデーションエラーとして扱える。
-
-```ruby
-enum :status, {
-  draft: 0,
-  published: 1
-}, validate: true
-```
+- 列の型は `integer` にしておく
+    - 文字列(`string`)の列でも使えるが、基本は `integer`
+- 配列で書くと、並び順が数字になる
+    - あとから途中に値を足したり、並びを変えたりすると、保存済みのデータの意味がずれる
+    - ハッシュで、数字を自分で決めておくほうが安全
+- 定義にない値を代入すると `ArgumentError` になる
+    - 例：`article.status = "foo"`
+    - フォームから送られた不正な値でも起きるので、`select` の選択肢は `Article.statuses.keys` から作る
+- `article.published!` は、変更と同時に保存される
+    - 保存せずに値だけ変えたいときは、`article.status = :published` を使う
+- 同じModelの中で、別の `enum` と値の名前が重なるとエラーになる
+    - 例：`status` にも `kind` にも `draft` があると、メソッド名が衝突する
+    - `prefix: true` を付けると、`status_draft?` のように属性名が前に付いて避けられる
+- 作られるスコープの名前が、すでにあるメソッド名と重なるとエラーになる
+    - Modelに元からあるメソッド名を、値の名前にしない
+- 画面に出る名前は、英語のまま(`draft` など)
+    - 日本語で表示したいときは、ロケールファイルなどで自分で対応表を作る
+- `where` では、名前でも数字でも探せる
+    - `Article.where(status: :published)` のように名前で書くほうが読みやすい
+- `Article.where(status: "published")` のように文字列でも探せるが、`Article.published` を使うほうが短くて読みやすい
 
 ## 🔗 関連する知識
 
 - [[Model]]
 - [[ActiveRecord]]
-- [[Migration]]
-- [[カラム]]
-- [[integer]]
-- [[symbol]]
-- [[validation]]
-- [[validates]]
 - [[scope]]
-- [[where]]
-- [[create]]
-- [[save]]
-- [[update]]
-- [[boolean]]
-
-
+- [[migration]]
+- [[integer]]
+- [[form_with]]
+- [[select]]
+- [[params]]
+- [[permit]]
+- [[validation]]
 
 ## 💡 自分がつまずいたところ
 
-- `enum` は状態の名前を定義するだけでなく、便利なメソッドも自動生成すること
-- データベースに保存される数値と、Railsで扱う名前の違い
-- `published?` と `published!` の違い
-- `enum` をModelに書いても、ControllerやViewからメソッドを利用できること
-- `enum` と `validates` の役割の違い
+学習時に確認しておきたいポイント
 
+- DBには数字、Railsの中では名前、という二重の扱いになる理由
+- ハッシュと配列で書くとき、何が違うのか
+- `published?` `published!` `Article.published` の違い
+- `published!` が保存まで行ってしまう理由
+- フォームの選択肢を、どうやって `enum` から作るのか
+- `enum status:` の古い書き方と、新しい書き方の違い
 
 ## ✅ 理解度チェック
+
 - [ ] 自分の言葉で説明できる
 - [ ] コードを読んで理解できる
 - [ ] 自分でコードを書ける
-
 
 ## 🔄 復習メモ
 
 ### Q1. `enum` は何をするメソッド？
 
-Modelでデータの状態を定義し、それぞれの値をわかりやすい名前で管理できるようにするメソッド。
+数字で保存している値に名前を付けて、Railsの中では名前で扱えるようにするメソッド
 
 ### Q2. `enum` はどこに書く？
 
-基本的にModelに書く。
+Modelのクラスの直下に書く
 
-### Q3. `enum :status, { draft: 0, published: 1 }` はどういう意味？
+### Q3. `enum :status, { draft: 0, published: 1 }` を書くと、何が使えるようになる？
 
-`status` というカラムについて、`draft` を0、`published` を1として管理する。
+`article.published?`(判定)、`article.published!`(変更して保存)、`Article.published`(スコープ)、`Article.statuses`(対応表)など
 
-### Q4. `board.published?` は何をする？
+### Q4. `published?` と `published!` の違いは？
 
-掲示板が公開状態かどうかを確認し、`true` または `false` を返す。
+`published?` は、その値かどうかを調べるだけ
 
-### Q5. `board.published!` は何をする？
+`published!` は、その値に変えて、すぐ保存する
 
-掲示板の状態を公開に変更し、データベースに保存する。
+### Q5. `enum` の列は、DBではどんな型にする？
 
-### Q6. `Board.published` は何をする？
+基本は `integer`
 
-公開状態になっている掲示板のレコードを検索する。
+### Q6. 配列で書くより、ハッシュで書くほうが安全なのはなぜ？
 
-### Q7. `enum` を設定すればデータベースのカラムも自動作成される？
-
-いいえ。カラムはマイグレーションなどで別途作成する必要がある。
+配列は並び順で数字が決まるので、あとから並びを変えたり値を足したりすると、保存済みの数字の意味がずれるため
