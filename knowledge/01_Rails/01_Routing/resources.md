@@ -1,218 +1,235 @@
 
 
-
----
-created: "2026-10-10"
-tags:
-  - 未理解
----
-
-# resources
-
 ## 📌 一言でいうと
 
-`resources` は、**Railsでデータの登録・一覧表示・詳細表示・編集・削除に必要な7つのルーティングを、一度に自動作成してくれる仕組み**
+1つのリソース(記事・ユーザーなど)に必要なルーティングを、1行でまとめて作ってくれるメソッド
 
-例えば、掲示板アプリで以下のように記述すると、投稿に必要な7つのルーティングが自動生成される
-```ruby
-resources :boards
-```
+`resources :articles` と書くだけで、一覧・詳細・新規作成・編集・削除などの7つのURLが一度に用意される
+
+**分類: ルーティング(`config/routes.rb`)**
+
+View・Controller・Modelの3つのどれでもなく、リクエストを受けてどのControllerのどのアクションに渡すかを決める部分
+
+役割としてはControllerの手前にあたるので、強いて分けるならController側の設定
 
 ## 📖 仕組み・役割
 
-Railsでは、ブラウザからアクセスされたURLを見て、どのコントローラーのどのアクションを実行するか判断する
+ルーティングは、「このURLに、このHTTPメソッドでアクセスが来たら、このControllerのこのアクションを動かす」という対応表
 
-このURLとアクションの対応関係を設定するのが「ルーティング」
+`resources` を使わずに1つずつ書くと、記事の機能だけで7行必要になる
 
-`resources` を使うと、CRUD（作成・読み取り・更新・削除）を実現するためのルーティングがまとめて作成される
+ruby
 
+```ruby
+get    "/articles",          to: "articles#index"
+get    "/articles/new",      to: "articles#new"
+post   "/articles",          to: "articles#create"
+get    "/articles/:id",      to: "articles#show"
+get    "/articles/:id/edit", to: "articles#edit"
+patch  "/articles/:id",      to: "articles#update"
+delete "/articles/:id",      to: "articles#destroy"
+```
 
-### ① resourcesで作成される7つのルーティング
+`resources :articles` の1行で、上と同じ7つのルートが作られる
 
-`resources :boards` と記述すると、以下の7つが自動生成される
+|アクション|HTTPメソッド|URL|ルートヘルパー|役割|
+|---|---|---|---|---|
+|index|GET|/articles|articles_path|一覧を表示する|
+|show|GET|/articles/:id|article_path(id)|1件を表示する|
+|new|GET|/articles/new|new_article_path|新規作成フォームを表示する|
+|create|POST|/articles|articles_path|新規作成を実行する|
+|edit|GET|/articles/:id/edit|edit_article_path(id)|編集フォームを表示する|
+|update|PATCH/PUT|/articles/:id|article_path(id)|更新を実行する|
+|destroy|DELETE|/articles/:id|article_path(id)|削除を実行する|
 
-|HTTPメソッド|URL|アクション|役割|
-|---|---|---|---|
-|GET|`/boards`|index|投稿一覧|
-|GET|`/boards/new`|new|新規投稿フォーム|
-|POST|`/boards`|create|新規投稿を保存|
-|GET|`/boards/:id`|show|投稿詳細|
-|GET|`/boards/:id/edit`|edit|編集フォーム|
-|PATCH/PUT|`/boards/:id`|update|投稿を更新|
-|DELETE|`/boards/:id`|destroy|投稿を削除|
+同じURLでも、HTTPメソッドが違えば別のアクションになる
 
-HTTPメソッドとは、サーバーに対して「何をしたいのか」を伝える種類のこと
+例えば `/articles` は、GETなら `index`、POSTなら `create`
 
-- `GET`：データを取得する
-- `POST`：データを送信して新規作成する
-- `PATCH`：既存データの一部などを更新する
-- `PUT`：既存データを更新する
-- `DELETE`：データを削除する
+ルートヘルパーは、URLを文字で直接書かずに、`articles_path` のようなメソッドで書くための名前
 
+URLを変更したときも、ヘルパーを使っていれば書き換えが少なくて済む
 
-### ② resourcesとCRUDの関係
+`resources` に書く名前は複数形にする
 
-|CRUD|意味|主なアクション|
-|---|---|---|
-|Create|作成|new、create|
-|Read|読み取り|index、show|
-|Update|更新|edit、update|
-|Delete|削除|destroy
+`resources :articles` なら、動くControllerは `ArticlesController`
 
-`resources` はCRUDに必要なルーティングを**まとめて定義するため、1つずつURLを設定する手間を減らせる**
+ルーティングが作るのは「URLとアクションの対応」だけで、アクションそのものやViewのファイルは自分で作る必要がある
 
+必要なルートだけに絞りたいときは、`only` か `except` を使う
 
-### ③ MVCとの関係
-
-![[Pasted image 20261010232158.png]]
-
-重要：`resources` 自体はモデル・ビュー・コントローラーのどれでもなく、ルーティングの設定に分類される
-
-また、`resources` を記述しただけで、コントローラーやビューが自動作成されるわけではない
+|書き方|内容|
+|---|---|
+|`only: [:index, :show]`|指定したアクションのルートだけ作る|
+|`except: [:destroy]`|指定したアクション以外のルートを作る|
 
 ## 💻 コード例
 
-### ① 基本的な使い方
+ruby
 
-`config/routes.rb`
 ```ruby
+# config/routes.rb
 Rails.application.routes.draw do
-  resources :boards
+  # 7つのルートをすべて作る
+  resources :articles
+
+  # 一覧と詳細だけ作る
+  resources :users, only: [:index, :show]
+
+  # 削除以外を作る
+  resources :tags, except: [:destroy]
+
+  # 入れ子(ネスト)にする
+  resources :articles do
+    resources :comments
+  end
 end
 ```
 
-これだけで掲示板の7つのルーティングを定義できる
+特定のIDに対する追加のルートは `member`、全体に対する追加のルートは `collection` で書く
 
+ruby
 
-### ② 必要なアクションだけ作成する
 ```ruby
-resources :boards, only: [:index, :show, :new]
-```
+resources :articles do
+  member do
+    # PATCH /articles/:id/publish → articles#publish
+    patch :publish
+  end
 
-この場合、**一覧・詳細・新規作成フォームの3つのルーティングだけ**が作成される
-
-反対に、特定のアクションを除外する場合は `except` を使う
-```ruby
-resources :boards, except: [:destroy]
-```
-
-削除以外の6つのルーティングが生成される
-
-
-### ③ 投稿にコメントを紐づける
-```ruby
-resources :boards do
-  resources :comments, only: [:create, :destroy]
+  collection do
+    # GET /articles/search → articles#search
+    get :search
+  end
 end
 ```
 
-掲示板の投稿に紐づくコメントの作成・削除ルーティングを設定する例
+作られたルートの確認
 
-例えば `POST /boards/5/comments` は、IDが5の投稿に対するコメントの作成を意味する
+bash
 
-
-### ④ 生成されたルーティングを確認する
-
-ターミナルで以下を実行
-```
+```bash
+# ルート(URLとアクションの対応表)を一覧で表示する
 bin/rails routes
+
+# articles を含むルートだけに絞って表示する
+bin/rails routes -g articles
 ```
 
-`boards` に関するものだけ確認する場合
+ルートヘルパーの使い方(View)
+
+erb
+
+```erb
+<%# 一覧へのリンク %>
+<%= link_to "記事一覧", articles_path %>
+
+<%# 詳細へのリンク(ID付き) %>
+<%= link_to @article.title, article_path(@article) %>
+
+<%# 削除ボタン(DELETEメソッドで送る) %>
+<%= button_to "削除", article_path(@article), method: :delete %>
 ```
-bin/rails routes -g board
-```
-
-登録されているHTTPメソッド、URL、アクション、ルーティングヘルパーなどを確認できる
-
-
 
 ## 🎯 使用場面
 
-- 掲示板の投稿機能を実装するとき
-- ユーザー登録・編集・削除機能を作るとき
-- コメントの投稿・削除機能を作るとき
-- 商品管理や記事管理などCRUDが必要な機能を作るとき
+- 記事・ユーザー・コメントなど、一覧・詳細・作成・編集・削除ができる機能を作るとき
+- Controllerのアクション名を、`index` `show` などの標準的な名前に揃えたいとき
+- URLのパターンを、Railsの慣習(RESTful)に沿って統一したいとき
 
-Railsでは、データを管理する機能を実装する際に頻繁に使用する
-
+RESTfulは、URLが「何を」、HTTPメソッドが「どうする」を表すという設計の考え方
 
 ## ⚠️ 注意点・よくある間違い
 
-① `resource` と `resources` は異なる
-```ruby
-resources :boards
-```
-
-複数の投稿を管理する場合に使用する
-```ruby
-resource :profile
-```
-
-ログインユーザー自身のプロフィールなど、原則として1つのリソースを扱う場合に使用する
-
-
-② resourcesを書いても機能が完成するわけではない
-```ruby
-resources :boards
-```
-
-ルーティングが作られるだけなので、対応するコントローラーのアクションなども実装する必要がある
-
-
-③ URLとHTTPメソッドの両方が重要
-
-同じ `/boards` でも、
-
-- `GET /boards` → index（一覧表示）
-- `POST /boards` → create（新規作成）
-
-というように、HTTPメソッドによって実行される処理が変わる
-
-
-④ `resources` は原則として複数形で書く
-```ruby
-# 正しい
-resources :boards
-
-# 掲示板の複数リソースを定義する意図なら誤り
-resources :board
-```
-
-モデル名は通常 `Board`、コントローラー名は `BoardsController` とする
-
+- `resources` に書く名前は複数形にする
+    - 単数形で書くと、ヘルパー名やControllerの名前が意図と変わってしまう
+- `resources :articles` を書いただけでは、ControllerのアクションとViewは作られない
+    - ルーティングは、URLとアクションを結びつけるだけ
+    - アクションがないと `AbstractController::ActionNotFound`、Viewがないと `ActionController::MissingExactTemplate` のようなエラーになる
+- 使わないアクションのルートまで作られてしまう
+    - 必要なものだけでよいときは `only:` で絞る
+- ルートヘルパーの名前は、アクションごとに決まっている
+    - 一覧と作成は `articles_path`(複数形)、詳細・更新・削除は `article_path(@article)`(単数形でIDが必要)
+    - 新規作成フォームは `new_article_path`、編集フォームは `edit_article_path(@article)`
+- `update` は、PATCHとPUTの両方のルートが作られる
+    - ブラウザのフォームはPATCHで送られるのが基本(`form_with` が自動で設定する)
+- フォームやリンクから、DELETE・PATCHを送るときは書き方に注意が必要
+    - ブラウザのリンクはGETしか送れないので、削除は `button_to` に `method: :delete` を付ける
+    - Turboを使う場合は、`link_to` に `data: { turbo_method: :delete }` を付ける方法もある
+- 特定のIDに対する追加のルートを `collection` に書いてしまう間違いが多い
+    - ID付きなら `member`、ID無しなら `collection`
+- `resources` の下にさらに `resources` を重ねすぎると、URLが長くなる
+    - ネストは1階層までにするのが望ましい
+    - 短くしたいときは `shallow` を使う
+- `resource`(単数形)は別のメソッド
+    - `resource :profile` のように、1つしか存在しないもの(ログイン中のユーザー自身のプロフィールなど)に使う
+    - `index` がなく、URLに `:id` が付かない
 
 ## 🔗 関連する知識
+
+- [[routes]]
+- [[nested resources]]
+- [[shallow]]
+- [[namespace]]
+- [[root]]
+- [[member]]
+- [[collection]]
 - [[Controller]]
-- [[HTTPメソッド]]
-- [[RESTful]]
-
-
-
+- [[form_with]]
+- [[link_to]]
+- [[button_to]]
+- [[rails routes]]
+- [[REST]]
 
 ## 💡 自分がつまずいたところ
 
-- `resources` を1行書くだけで、なぜ7つのルーティングが作成されるのか
-- `resources` と `resource` の違いがわかりにくい
-- `GET` と `POST` で同じURLを使う理由
-- `resources` を定義すれば、コントローラーやビューも自動生成されると思っていた
-- `index`・`show`・`new`・`create` など、7つのアクションの役割が混同しやすい
-- `only` と `except` の使い分けがわかりにくい
+学習時に確認しておきたいポイント
 
+- `resources :articles` の1行で、どの7つのルートが作られるのか
+- 同じURL(`/articles`)でも、GETとPOSTで動くアクションが違う理由
+- ルートヘルパーの名前が、アクションごとにどう変わるのか(`articles_path` と `article_path` の違い)
+- `new` と `create`、`edit` と `update` が、それぞれ2つに分かれている理由
+- `member` と `collection` はどう使い分けるのか
+- `resources` と `resource` の違い
 
 ## ✅ 理解度チェック
+
 - [ ] 自分の言葉で説明できる
 - [ ] コードを読んで理解できる
 - [ ] 自分でコードを書ける
 
-
 ## 🔄 復習メモ
 
-- `resources` は、RailsでCRUDに必要な7つのルーティングをまとめて定義する仕組
-- 記述場所は `config/routes.rb`
-- `resources :boards` と記述すると、`BoardsController` の7つのアクションに対応するルーティングが作成される
-- `GET`・`POST`・`PATCH`・`PUT`・`DELETE` などのHTTPメソッドによって実行するアクションが決まる
-- `only` は必要なアクションだけを指定する
-- `except` は不要なアクションを除外する
-- `resources` を書いただけでは、コントローラーやビューは作成されない
-- `bin/rails routes` で設定したルーティングを確認できる
+### Q1. `resources` は何をするメソッド？
+
+1つのリソースに必要なルーティング(一覧・詳細・新規作成・編集・更新・削除)を、1行でまとめて作るメソッド
+
+### Q2. `resources` はどこに書く？
+
+`config/routes.rb` に書く
+
+View・Controller・Modelのいずれでもなく、ルーティングの設定
+
+### Q3. `resources :articles` で作られる7つのアクションは？
+
+`index` `show` `new` `create` `edit` `update` `destroy`
+
+### Q4. 同じ `/articles` というURLで、`index` と `create` を分けているのは何？
+
+HTTPメソッド
+
+GETなら `index`、POSTなら `create`
+
+### Q5. 一覧と詳細だけのルートを作るには？
+
+`resources :articles, only: [:index, :show]`
+
+### Q6. `resources` と `resource`(単数形)の違いは？
+
+`resources` は、複数あるもの(記事など)に使い、7つのルートが作られる
+
+`resource` は、1つしかないもの(自分のプロフィールなど)に使い、`index` がなく、URLに `:id` が付かない
+
+### Q7. 作られたルートは、どうやって確認する？
+
+`bin/rails routes` で、URLとアクションの対応表を表示して確認する
